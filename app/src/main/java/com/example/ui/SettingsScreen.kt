@@ -30,6 +30,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +63,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -92,6 +96,8 @@ fun SettingsScreen(
     var panelAlpha by remember(settings.panelAlpha) { mutableIntStateOf(settings.panelAlpha) }
     var saveHistory by remember(settings.saveHistory) { mutableStateOf(settings.saveHistory) }
     var tokenError by remember { mutableStateOf<String?>(null) }
+    var apiKeyText by remember(settings.apiKey) { mutableStateOf(settings.apiKey) }
+    var showApiKey by remember { mutableStateOf(false) }
 
     val activeModel = remember(selectedModelId) { AiModels.findById(selectedModelId) }
     val groupedModels = remember { AiModels.ALL.groupBy { it.category } }
@@ -165,7 +171,8 @@ fun SettingsScreen(
                                     maxTokens = parsed,
                                     fontSizeSp = fontSizeSp,
                                     panelAlpha = panelAlpha,
-                                    saveHistory = saveHistory
+                                    saveHistory = saveHistory,
+                                    apiKey = apiKeyText.trim()
                                 )
                             )
                             onBack()
@@ -182,36 +189,56 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Default API Connection Badge
+                // Gemini API key
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = extraColors.panelSurface,
-                        border = BorderStroke(1.dp, extraColors.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudDone,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
+                    SettingsSectionCard(title = "Gemini API Key") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (apiKeyText.isBlank()) Icons.Rounded.RestartAlt else Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "ডিফল্ট AI Studio সংযোগ সক্রিয়",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = if (apiKeyText.isBlank()) {
+                                        "চ্যাট চালু করতে নিচে আপনার API Key বসান"
+                                    } else {
+                                        "API Key বসানো আছে—উপরে \"সেভ করুন\" চাপলে কার্যকর হবে"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = "Firebase AI Logic-এর মাধ্যমে স্বয়ংক্রিয়ভাবে যুক্ত—কোনো API Key বসানোর প্রয়োজন নেই।",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = extraColors.mutedText
-                                )
                             }
+                            OutlinedTextField(
+                                value = apiKeyText,
+                                onValueChange = { apiKeyText = it.filter { ch -> !ch.isWhitespace() } },
+                                label = { Text("Gemini API Key") },
+                                placeholder = { Text("AIza...") },
+                                singleLine = true,
+                                visualTransformation = if (showApiKey) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                trailingIcon = {
+                                    IconButton(onClick = { showApiKey = !showApiKey }) {
+                                        Icon(
+                                            imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = null
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("api_key_input")
+                            )
+                            Text(
+                                text = "key পাবেন aistudio.google.com/apikey থেকে। এটি শুধু এই ফোনে সংরক্ষিত থাকে এবং সরাসরি Google-এর Gemini সার্ভারে পাঠানো হয়।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extraColors.mutedText
+                            )
                         }
                     }
                 }

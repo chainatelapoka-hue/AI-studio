@@ -25,7 +25,8 @@ data class UserSettings(
     val maxTokens: Int = 2048,
     val fontSizeSp: Float = 16f,
     val panelAlpha: Int = 185,
-    val saveHistory: Boolean = true
+    val saveHistory: Boolean = true,
+    val apiKey: String = ""
 )
 
 data class StoredMessage(
@@ -45,6 +46,7 @@ class SettingsRepository(private val context: Context) {
         val PANEL_ALPHA = intPreferencesKey("panel_alpha")
         val SAVE_HISTORY = booleanPreferencesKey("save_history")
         val HISTORY_JSON = stringPreferencesKey("history_json")
+        val API_KEY = stringPreferencesKey("gemini_api_key")
     }
 
     val settingsFlow: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
@@ -56,7 +58,8 @@ class SettingsRepository(private val context: Context) {
             maxTokens = (prefs[Keys.MAX_TOKENS] ?: 2048).coerceIn(64, 8192),
             fontSizeSp = (prefs[Keys.FONT_SIZE_SP] ?: 16f).coerceIn(12f, 24f),
             panelAlpha = (prefs[Keys.PANEL_ALPHA] ?: 185).coerceIn(30, 255),
-            saveHistory = prefs[Keys.SAVE_HISTORY] ?: true
+            saveHistory = prefs[Keys.SAVE_HISTORY] ?: true,
+            apiKey = prefs[Keys.API_KEY].orEmpty()
         )
     }
 
@@ -96,6 +99,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.FONT_SIZE_SP] = settings.fontSizeSp.coerceIn(12f, 24f)
             prefs[Keys.PANEL_ALPHA] = settings.panelAlpha.coerceIn(30, 255)
             prefs[Keys.SAVE_HISTORY] = settings.saveHistory
+            val key = settings.apiKey.trim()
+            if (key.isEmpty()) prefs.remove(Keys.API_KEY) else prefs[Keys.API_KEY] = key
             if (!settings.saveHistory) {
                 prefs.remove(Keys.HISTORY_JSON)
             }
@@ -126,9 +131,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun resetDefaults() {
         context.settingsDataStore.edit { prefs ->
             val keepHistory = prefs[Keys.HISTORY_JSON]
+            val keepApiKey = prefs[Keys.API_KEY]
             prefs.clear()
             if (keepHistory != null) {
                 prefs[Keys.HISTORY_JSON] = keepHistory
+            }
+            if (keepApiKey != null) {
+                prefs[Keys.API_KEY] = keepApiKey
             }
         }
     }

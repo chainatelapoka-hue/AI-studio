@@ -178,7 +178,7 @@ fun ChatScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Firebase AI • Keyless Default",
+                                text = "Gemini API • নিজের API Key",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -517,7 +517,7 @@ private fun EmptyChatWelcome(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "ডিফল্ট Firebase AI Studio সংযোগ সক্রিয়—কোনো API key ছাড়াই সব Gemini ও Studio মডেল ব্যবহার করতে পারবেন।",
+                    text = "চ্যাট শুরুর আগে সেটিংসে আপনার Gemini API Key বসান (aistudio.google.com/apikey থেকে বিনামূল্যে পাওয়া যায়)।",
                     style = MaterialTheme.typography.bodyMedium,
                     color = extraColors.mutedText
                 )
@@ -792,7 +792,7 @@ private fun ModelPickerSheetContent(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "সব মডেল ডিফল্ট Firebase AI সংযোগে চলবে",
+                text = "সব মডেল আপনার Gemini API Key দিয়ে চলবে",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

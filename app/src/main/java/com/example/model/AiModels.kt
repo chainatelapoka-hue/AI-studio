@@ -1,7 +1,5 @@
 package com.example.model
 
-import com.google.firebase.ai.type.ThinkingLevel
-
 enum class ModelCategory(val titleBn: String) {
     GEMINI_CHAT("Gemini চ্যাট মডেল"),
     GEMINI_REASONING("Gemini ডিপ রিজনিং"),
@@ -9,11 +7,11 @@ enum class ModelCategory(val titleBn: String) {
     STUDIO_AUDIO("AI Studio অডিও / TTS")
 }
 
-enum class AppThinkingLevel(val label: String, val sdkValue: ThinkingLevel) {
-    MINIMAL("MINIMAL", ThinkingLevel.MINIMAL),
-    LOW("LOW", ThinkingLevel.LOW),
-    MEDIUM("MEDIUM", ThinkingLevel.MEDIUM),
-    HIGH("HIGH", ThinkingLevel.HIGH)
+enum class AppThinkingLevel(val label: String, val apiValue: String) {
+    MINIMAL("MINIMAL", "minimal"),
+    LOW("LOW", "low"),
+    MEDIUM("MEDIUM", "medium"),
+    HIGH("HIGH", "high")
 }
 
 data class AiModelSpec(
@@ -79,7 +77,7 @@ object AiModels {
             id = "gemini-4-argon",
             displayName = "Gemini 4 Argon",
             category = ModelCategory.GEMINI_REASONING,
-            subtitleBn = "জটিল গণিত, কোডিং ও গভীর যুক্তির শক্তিশালী মডেল (Blaze প্ল্যান)",
+            subtitleBn = "জটিল গণিত, কোডিং ও গভীর যুক্তির শক্তিশালী মডেল (পেইড API key)",
             badge = "Pro Reasoning",
             supportedThinkingLevels = listOf(
                 AppThinkingLevel.LOW,
@@ -94,7 +92,7 @@ object AiModels {
             id = "gemini-nano-banana-2.1",
             displayName = "Nano Banana 2.1",
             category = ModelCategory.STUDIO_IMAGE,
-            subtitleBn = "দ্রুত হাই-কোয়ালিটি AI ছবি তৈরি ও এডিট (Blaze প্ল্যান)",
+            subtitleBn = "দ্রুত হাই-কোয়ালিটি AI ছবি তৈরি ও এডিট (পেইড API key)",
             badge = "Studio Image",
             supportedThinkingLevels = emptyList(),
             defaultThinkingLevel = null,
@@ -106,7 +104,7 @@ object AiModels {
             id = "gemini-3-pro-image",
             displayName = "Gemini 3 Pro Image",
             category = ModelCategory.STUDIO_IMAGE,
-            subtitleBn = "স্টুডিও মানের সূক্ষ্ম ছবি ও টেক্সট রেন্ডারিং (Blaze প্ল্যান)",
+            subtitleBn = "স্টুডিও মানের সূক্ষ্ম ছবি ও টেক্সট রেন্ডারিং (পেইড API key)",
             badge = "Nano Banana Pro",
             supportedThinkingLevels = emptyList(),
             defaultThinkingLevel = null,
@@ -118,7 +116,7 @@ object AiModels {
             id = "gemini-3.1-flash-lite-image",
             displayName = "Gemini 3.1 Flash-Lite Image",
             category = ModelCategory.STUDIO_IMAGE,
-            subtitleBn = "কম ল্যাটেন্সিতে দ্রুত ইমেজ জেনারেশন ও এডিটিং (Blaze প্ল্যান)",
+            subtitleBn = "কম ল্যাটেন্সিতে দ্রুত ইমেজ জেনারেশন ও এডিটিং (পেইড API key)",
             badge = "Image Lite",
             supportedThinkingLevels = emptyList(),
             defaultThinkingLevel = null,

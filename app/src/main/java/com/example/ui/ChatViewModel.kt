@@ -9,25 +9,15 @@ import android.os.Build
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.GeminiApiException
+import com.example.data.GeminiClient
+import com.example.data.GeminiTurn
 import com.example.data.SettingsRepository
 import com.example.data.StoredMessage
 import com.example.data.UserSettings
 import com.example.model.AiModelSpec
 import com.example.model.AiModels
 import com.example.ui.theme.AppThemeId
-import com.google.firebase.Firebase
-import com.google.firebase.ai.GenerativeModel
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.Content
-import com.google.firebase.ai.type.ImagePart
-import com.google.firebase.ai.type.QuotaExceededException
-import com.google.firebase.ai.type.RequestTimeoutException
-import com.google.firebase.ai.type.ResponseModality
-import com.google.firebase.ai.type.ServerException
-import com.google.firebase.ai.type.ThinkingLevel
-import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
-import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -50,20 +40,6 @@ private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val IMAGE_TIMEOUT_MS = 60_000L
 
-private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
-private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
-private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
-    "unavailable",
-    "overloaded",
-    "high demand",
-    "resource exhausted",
-    "resource_exhausted",
-    "quota",
-    "rate limit",
-    "too many requests",
-    "deadline exceeded"
-)
-
 data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
     val isUser: Boolean,
@@ -74,12 +50,16 @@ data class ChatMessage(
     val isError: Boolean = false
 )
 
+
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val isBusy: Boolean = false,
     val attachedImage: Bitmap? = null,
     val statusNotice: String? = null
 )
+
+/** Which model (and thinking level) to call for one text request. */
+private data class TextPlan(val modelId: String, val thinking: String?)
 
 class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -93,22 +73,6 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
-
-    private val defaultPrimaryModel by lazy {
-        createTextModel(
-            modelId = "gemini-4-hydrogen",
-            level = ThinkingLevel.LOW,
-            maxTokens = 2048
-        )
-    }
-
-    private val defaultFallbackModel by lazy {
-        createTextModel(
-            modelId = "gemini-3.5-flash-lite",
-            level = ThinkingLevel.MINIMAL,
-            maxTokens = 2048
-        )
-    }
 
     init {
         viewModelScope.launch {
@@ -129,48 +93,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun createTextModel(
-        modelId: String,
-        level: ThinkingLevel?,
-        maxTokens: Int
-    ): GenerativeModel = Firebase.ai.generativeModel(
-        modelName = modelId,
-        generationConfig = generationConfig {
-            maxOutputTokens = maxTokens.coerceIn(64, 8192)
-            if (level != null) {
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
-                }
-            }
-        }
-    )
-
-    private fun createImageModel(modelId: String): GenerativeModel = Firebase.ai.generativeModel(
-        modelName = modelId,
-        generationConfig = generationConfig {
-            responseModalities = listOf(ResponseModality.IMAGE)
-        }
-    )
-
     private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) {
-            return true
+        if (e is GeminiApiException) {
+            return e.httpCode in setOf(429, 500, 502, 503, 504)
         }
-        if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
-            }
-            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
-                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
-        }
-        return false
+        return e is java.net.SocketTimeoutException
     }
 
     private suspend fun <T> runWithFallback(
-        primary: GenerativeModel,
-        fallback: GenerativeModel?,
-        block: suspend (GenerativeModel) -> T
+        primary: TextPlan,
+        fallback: TextPlan?,
+        block: suspend (TextPlan) -> T
     ): Pair<T, Boolean> {
         try {
             val result = withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
@@ -268,6 +201,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val activeSettings = settings.value
         val modelSpec = AiModels.findById(activeSettings.modelId)
 
+        if (activeSettings.apiKey.isBlank()) {
+            _uiState.update {
+                it.copy(statusNotice = "আগে সেটিংসে আপনার Gemini API Key বসান")
+            }
+            return
+        }
+
         val userMsg = ChatMessage(
             isUser = true,
             text = effectivePrompt,
@@ -336,21 +276,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         inputImage: Bitmap?,
         pendingAiId: String
     ) {
-        val model = createImageModel(spec.id)
         val bitmap = withTimeout(IMAGE_TIMEOUT_MS) {
-            val response = if (inputImage != null) {
-                model.generateContent(
-                    content {
-                        image(inputImage)
-                        text(prompt)
-                    }
-                )
-            } else {
-                model.generateContent(prompt)
-            }
-            response.candidates.firstOrNull()
-                ?.content?.parts?.filterIsInstance<ImagePart>()
-                ?.firstOrNull()?.image
+            GeminiClient.generateImage(
+                apiKey = settings.value.apiKey.trim(),
+                modelId = spec.id,
+                prompt = prompt,
+                inputImage = inputImage
+            )
         }
 
         if (bitmap != null) {
@@ -383,59 +315,32 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         priorMessages: List<ChatMessage>,
         pendingAiId: String
     ) {
-        val resolvedThinking = AiModels.resolveThinkingLevel(spec, settings.thinkingLevelName)?.sdkValue
-        val primary = if (
-            spec.id == "gemini-4-hydrogen" &&
-            resolvedThinking == ThinkingLevel.LOW &&
-            settings.maxTokens == 2048
-        ) {
-            defaultPrimaryModel
-        } else {
-            createTextModel(spec.id, resolvedThinking, settings.maxTokens)
-        }
+        val apiKey = settings.apiKey.trim()
+        val resolvedThinking = AiModels.resolveThinkingLevel(spec, settings.thinkingLevelName)?.apiValue
+        val primary = TextPlan(spec.id, resolvedThinking)
 
         val canFallback = spec.id == "gemini-4-hydrogen" || spec.id == "gemini-3.8-flash"
-        val fallback = if (canFallback) {
-            if (settings.maxTokens == 2048) {
-                defaultFallbackModel
-            } else {
-                createTextModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, settings.maxTokens)
-            }
-        } else null
+        val fallback = if (canFallback) TextPlan("gemini-3.5-flash-lite", "minimal") else null
 
-        val chatHistory: List<Content> = priorMessages
+        val history = priorMessages
             .filter { it.text.isNotBlank() && it.imageBitmap == null }
             .takeLast(20)
-            .map { msg ->
-                content(if (msg.isUser) "user" else "model") {
-                    text(msg.text)
-                }
-            }
+            .map { msg -> GeminiTurn(if (msg.isUser) "user" else "model", msg.text) }
+            .dropWhile { it.role != "user" }
+        val turns = history + GeminiTurn("user", prompt, inputImage)
 
-        val (fullReply, usedFallback) = runWithFallback(primary, fallback) { activeModel ->
+        val (fullReply, usedFallback) = runWithFallback(primary, fallback) { plan ->
             val accumulated = StringBuilder()
             updatePendingStreamingText(pendingAiId, "", spec.displayName)
-            if (inputImage != null) {
-                val requestContent = content {
-                    image(inputImage)
-                    text(prompt)
-                }
-                activeModel.generateContentStream(requestContent).collect { chunk ->
-                    val delta = chunk.text
-                    if (!delta.isNullOrEmpty()) {
-                        accumulated.append(delta)
-                        updatePendingStreamingText(pendingAiId, accumulated.toString(), spec.displayName)
-                    }
-                }
-            } else {
-                val chat = activeModel.startChat(history = chatHistory)
-                chat.sendMessageStream(prompt).collect { chunk ->
-                    val delta = chunk.text
-                    if (!delta.isNullOrEmpty()) {
-                        accumulated.append(delta)
-                        updatePendingStreamingText(pendingAiId, accumulated.toString(), spec.displayName)
-                    }
-                }
+            GeminiClient.streamChat(
+                apiKey = apiKey,
+                modelId = plan.modelId,
+                turns = turns,
+                maxTokens = settings.maxTokens,
+                thinkingLevel = plan.thinking
+            ) { delta ->
+                accumulated.append(delta)
+                updatePendingStreamingText(pendingAiId, accumulated.toString(), spec.displayName)
             }
             accumulated.toString()
         }
@@ -511,13 +416,29 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun formatUserFriendlyError(e: Exception, spec: AiModelSpec): String {
         val raw = e.localizedMessage.orEmpty()
+        val lower = raw.lowercase()
+        if (e is GeminiApiException) {
+            return when {
+                e.httpCode == 400 && ("api key" in lower || "api_key" in lower) ->
+                    "API Key সঠিক নয়। সেটিংসে Google AI Studio থেকে নেওয়া key আবার বসান।"
+                e.httpCode == 401 || e.httpCode == 403 ->
+                    if (spec.requiresBlazeNote) {
+                        "${spec.displayName} ব্যবহারের অনুমতি নেই (${e.httpCode})। এই মডেলের জন্য পেইড (বিলিং-সক্ষম) API key লাগতে পারে। বিস্তারিত: $raw"
+                    } else {
+                        "API Key-র অনুমতি নেই বা key বাতিল (${e.httpCode}): $raw"
+                    }
+                e.httpCode == 404 ->
+                    "মডেল পাওয়া যায়নি (404): ${spec.id}। সেটিংস থেকে অন্য মডেল বেছে নিন। বিস্তারিত: $raw"
+                e.httpCode == 429 ->
+                    "কোটা বা রেট লিমিট শেষ হয়েছে (429)। কিছুক্ষণ পরে আবার চেষ্টা করুন।"
+                else -> "ত্রুটি (${e.httpCode}): $raw"
+            }
+        }
         return when {
-            "403" in raw || "app check" in raw.lowercase() ->
-                "App Check যাচাইকরণ ব্যর্থ হয়েছে (HTTP 403): $raw"
-            "429" in raw || e is QuotaExceededException ->
-                "কোটা বা রেট লিমিট শেষ হয়েছে (429)। কিছুক্ষণ পরে আবার চেষ্টা করুন।"
-            spec.requiresBlazeNote && ("billing" in raw.lowercase() || "blaze" in raw.lowercase() || "403" in raw) ->
-                "${spec.displayName} ব্যবহার করতে Firebase Blaze বিলিং প্ল্যান প্রয়োজন। ডিফল্ট ফ্রি মডেল (Gemini 4 Hydrogen / 3.5 Flash-Lite) ব্যবহার করে দেখতে পারেন।"
+            e is java.net.UnknownHostException || e is java.net.ConnectException ->
+                "ইন্টারনেট সংযোগ নেই বা Gemini সার্ভারে পৌঁছানো যাচ্ছে না।"
+            e is java.net.SocketTimeoutException ->
+                "সার্ভার সময়মতো উত্তর দেয়নি। আবার চেষ্টা করুন।"
             raw.isNotBlank() -> "ত্রুটি: $raw"
             else -> "AI সার্ভারে সংযোগ করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।"
         }

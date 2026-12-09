@@ -13,7 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.firebase.configureAppCheck
 import com.example.ui.ChatScreen
 import com.example.ui.ChatViewModel
 import com.example.ui.SettingsScreen
@@ -22,9 +21,6 @@ import com.example.ui.theme.ClaudeChatTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Configure Firebase App Check with launch intent before UI or ViewModels.
-        configureAppCheck(this, intent)
 
         enableEdgeToEdge()
 
