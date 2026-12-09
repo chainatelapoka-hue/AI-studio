@@ -3,6 +3,8 @@ name: Build and release APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - ci/apk-release
     tags:
       - "v*"
 
