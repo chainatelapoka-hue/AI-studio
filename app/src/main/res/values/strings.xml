@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Claude Chat</string>
+    <string name="cd_clear_chat">কথোপকথন মুছুন</string>
+    <string name="cd_settings">সেটিংস</string>
+    <string name="cd_attach_image">ছবি যোগ করুন</string>
+    <string name="cd_remove_image">ছবি সরান</string>
+    <string name="cd_send_message">বার্তা পাঠান</string>
+    <string name="cd_back">ফিরে যান</string>
+    <string name="cd_copy_message">কপি করুন</string>
+    <string name="cd_theme_switch">থিম পরিবর্তন করুন</string>
+    <string name="cd_model_picker">মডেল নির্বাচন করুন</string>
+    <string name="cd_generated_image">তৈরি করা ছবি</string>
+    <string name="cd_attached_image">সংযুক্ত ছবি</string>
+</resources>

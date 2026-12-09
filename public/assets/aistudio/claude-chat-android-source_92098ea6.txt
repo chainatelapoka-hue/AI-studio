@@ -1,0 +1,717 @@
+
+==================================================
+FILE: settings.gradle.kts
+==================================================
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "ClaudeChat"
+include(":app")
+
+==================================================
+FILE: build.gradle.kts
+==================================================
+plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.20" apply false
+}
+
+==================================================
+FILE: README.md
+==================================================
+# Claude Chat (Android)
+
+Minimal chat app for Android 7.0+ (minSdk 24). Transparent theme. Uses the Google Gemini API free tier.
+
+## Setup
+1. Get a free key at https://aistudio.google.com/apikey
+2. Install the APK, open the app, paste the key, press **Save**, then chat.
+
+## Build
+Push to `main` (GitHub Actions builds the APK), or push a tag such as `v1.0.0` to create a Release with the APK attached.
+
+## Install on phone
+Settings → Security → allow installing from unknown sources, then open the APK.
+
+==================================================
+FILE: app/build.gradle.kts
+==================================================
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.example.claudechat"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.example.claudechat"
+        minSdk = 24            // Android 7.0
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+==================================================
+FILE: app/src/main/AndroidManifest.xml
+==================================================
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="false"
+        android:label="Claude Chat"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ClaudeChat">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+
+</manifest>
+
+==================================================
+FILE: app/src/main/res/values/themes.xml
+==================================================
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Transparent window: the wallpaper shows through; panels add the tint. -->
+    <style name="Theme.ClaudeChat" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
+    <style name="Label">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>
+
+==================================================
+FILE: app/src/main/res/layout/activity_main.xml
+==================================================
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <!-- Top bar: title + clear + settings -->
+    <LinearLayout
+        android:id="@+id/topBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="6dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Claude Chat"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp" />
+
+        <ImageButton
+            android:id="@+id/clearButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Clear chat"
+            android:src="@android:drawable/ic_menu_delete" />
+
+        <ImageButton
+            android:id="@+id/settingsButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Settings"
+            android:src="@android:drawable/ic_menu_preferences" />
+    </LinearLayout>
+
+    <!-- Chat log -->
+    <ScrollView
+        android:id="@+id/chatScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:padding="8dp">
+
+        <TextView
+            android:id="@+id/chatLog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingMultiplier="1.15"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp" />
+    </ScrollView>
+
+    <!-- Input row -->
+    <LinearLayout
+        android:id="@+id/inputBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:padding="6dp">
+
+        <EditText
+            android:id="@+id/messageInput"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="Message"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#AAFFFFFF" />
+
+        <Button
+            android:id="@+id/sendButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Send" />
+    </LinearLayout>
+
+</LinearLayout>
+
+==================================================
+FILE: app/src/main/res/layout/activity_settings.xml
+==================================================
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#CC000000"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="সেটিংস" android:textColor="#FFFFFF" android:textSize="22sp" />
+
+        <TextView style="@style/Label" android:text="Gemini API key" />
+        <EditText
+            android:id="@+id/keyInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="AIza..."
+            android:inputType="textPassword"
+            android:singleLine="true"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#AAFFFFFF" />
+        <CheckBox
+            android:id="@+id/showKey"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Key দেখান"
+            android:textColor="#FFFFFF" />
+
+        <TextView style="@style/Label" android:text="মডেল" />
+        <Spinner
+            android:id="@+id/modelSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView style="@style/Label" android:text="সর্বোচ্চ উত্তর দৈর্ঘ্য (টোকেন, 64–4096)" />
+        <EditText
+            android:id="@+id/tokensInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#AAFFFFFF" />
+
+        <TextView android:id="@+id/fontLabel" style="@style/Label" />
+        <SeekBar
+            android:id="@+id/fontSeek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView android:id="@+id/alphaLabel" style="@style/Label" />
+        <SeekBar
+            android:id="@+id/alphaSeek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <CheckBox
+            android:id="@+id/saveHistory"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="কথোপকথন মনে রাখুন (অ্যাপ বন্ধ করলেও)"
+            android:textColor="#FFFFFF" />
+
+        <Button android:id="@+id/saveButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="সেভ করুন" />
+        <Button android:id="@+id/clearHistoryButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="সংরক্ষিত কথোপকথন মুছুন" />
+        <Button android:id="@+id/clearKeyButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="API key মুছুন" />
+        <Button android:id="@+id/resetButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="ডিফল্টে ফিরুন" />
+    </LinearLayout>
+</ScrollView>
+
+==================================================
+FILE: app/src/main/java/com/example/claudechat/Prefs.kt
+==================================================
+package com.example.claudechat
+
+import android.content.Context
+
+/** All user settings live here. One place, one file. */
+object Prefs {
+    private const val FILE = "settings"
+
+    const val KEY_API = "api_key"
+    const val KEY_MODEL = "model"
+    const val KEY_MAX_TOKENS = "max_tokens"
+    const val KEY_FONT_SP = "font_sp"
+    const val KEY_PANEL_ALPHA = "panel_alpha"   // 0..255, lower = more transparent
+    const val KEY_SAVE_HISTORY = "save_history"
+    const val KEY_HISTORY = "history_json"
+
+    val MODELS = listOf("gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash")
+
+    fun get(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun model(c: Context): String = get(c).getString(KEY_MODEL, MODELS[0]) ?: MODELS[0]
+    fun maxTokens(c: Context): Int = get(c).getInt(KEY_MAX_TOKENS, 1024)
+    fun fontSp(c: Context): Float = get(c).getFloat(KEY_FONT_SP, 16f)
+    fun panelAlpha(c: Context): Int = get(c).getInt(KEY_PANEL_ALPHA, 0x66)
+    fun saveHistory(c: Context): Boolean = get(c).getBoolean(KEY_SAVE_HISTORY, false)
+}
+
+==================================================
+FILE: app/src/main/java/com/example/claudechat/MainActivity.kt
+==================================================
+package com.example.claudechat
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * Chat client for the Gemini API (free tier).
+ *
+ * How it works:
+ * 1. You type a message; it is added to `history` (the whole conversation so far).
+ * 2. The full history is sent as JSON to Google's generateContent endpoint, with your API key.
+ * 3. Google returns the model's reply as text; it is shown and added to `history`.
+ * Sending the history each time is what lets the bot remember earlier turns.
+ */
+class MainActivity : Activity() {
+
+    private val io = Executors.newSingleThreadExecutor()
+    private val ui = Handler(Looper.getMainLooper())
+    private var history = JSONArray()
+    private var busy = false
+
+    private lateinit var chatLog: TextView
+    private lateinit var chatScroll: ScrollView
+    private lateinit var messageInput: EditText
+    private lateinit var sendButton: Button
+    private lateinit var root: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        root = findViewById(R.id.root)
+        chatLog = findViewById(R.id.chatLog)
+        chatScroll = findViewById(R.id.chatScroll)
+        messageInput = findViewById(R.id.messageInput)
+        sendButton = findViewById(R.id.sendButton)
+
+        findViewById<ImageButton>(R.id.settingsButton).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<ImageButton>(R.id.clearButton).setOnClickListener { clearChat() }
+        sendButton.setOnClickListener { send() }
+
+        loadHistory()
+        applyAppearance()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyAppearance()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveHistoryIfEnabled()
+    }
+
+    override fun onDestroy() {
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun applyAppearance() {
+        val c = this
+        chatLog.textSize = Prefs.fontSp(c)
+        val alpha = Prefs.panelAlpha(c)
+        // Panels get the chosen transparency; the window itself stays see-through.
+        val panelColor = Color.argb(alpha, 0, 0, 0)
+        root.findViewById<View>(R.id.topBar).setBackgroundColor(panelColor)
+        findViewById<View>(R.id.chatScroll).setBackgroundColor(panelColor)
+        findViewById<View>(R.id.inputBar).setBackgroundColor(panelColor)
+    }
+
+    private fun send() {
+        if (busy) return
+        val text = messageInput.text.toString().trim()
+        if (text.isEmpty()) return
+
+        val key = Prefs.get(this).getString(Prefs.KEY_API, "").orEmpty()
+        if (key.isEmpty()) {
+            toast("আগে Settings থেকে API key বসান")
+            return
+        }
+
+        messageInput.setText("")
+        appendLog("আপনি", text)
+        history.put(turn("user", text))
+        setBusy(true)
+
+        val model = Prefs.model(this)
+        val maxTokens = Prefs.maxTokens(this)
+        val snapshot = JSONArray(history.toString())
+
+        io.execute {
+            val started = System.currentTimeMillis()
+            val reply = try {
+                callGemini(key, model, maxTokens, snapshot)
+            } catch (e: Exception) {
+                "ত্রুটি: ${e.message ?: "নেটওয়ার্ক সমস্যা"}"
+            }
+            val took = System.currentTimeMillis() - started
+            ui.post {
+                setBusy(false)
+                if (reply.startsWith("ত্রুটি")) {
+                    appendLog("সতর্কতা", reply)
+                    history.remove(history.length() - 1) // keep history valid for the next try
+                } else {
+                    appendLog("AI", reply)
+                    history.put(turn("model", reply))
+                    if (took > 15_000) appendLog("সতর্কতা", "উত্তর আসতে বেশি সময় লেগেছে (${took / 1000} সেকেন্ড)। ইন্টারনেট বা মডেল ধীর থাকতে পারে।")
+                }
+                saveHistoryIfEnabled()
+            }
+        }
+    }
+
+    private fun callGemini(key: String, model: String, maxTokens: Int, contents: JSONArray): String {
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+        val body = JSONObject()
+            .put("contents", contents)
+            .put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens))
+
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("x-goog-api-key", key) // key in a header, not in the URL
+            connectTimeout = 15_000
+            readTimeout = 90_000
+            doOutput = true
+        }
+        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        conn.disconnect()
+
+        if (code !in 200..299) {
+            return when (code) {
+                429 -> "ফ্রি সীমা শেষ। কিছুক্ষণ পরে বা আগামীকাল আবার চেষ্টা করুন।"
+                400 -> "অনুরোধ ভুল (HTTP 400)। মডেল বা সেটিংস পরিবর্তন করে দেখুন।"
+                401, 403 -> "API key ভুল বা অনুমতি নেই (HTTP $code)। Settings-এ key ঠিক করুন।"
+                404 -> "এই মডেল পাওয়া যাচ্ছে না (HTTP 404)। Settings থেকে অন্য মডেল বাছুন।"
+                else -> "সার্ভার ত্রুটি (HTTP $code)।"
+            }
+        }
+
+        val candidates = JSONObject(raw).optJSONArray("candidates")
+        val parts = candidates?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+        val text = parts?.optJSONObject(0)?.optString("text").orEmpty()
+        return text.ifEmpty { "(খালি উত্তর — প্রশ্নটি আবার লিখে দেখুন)" }
+    }
+
+    private fun setBusy(b: Boolean) {
+        busy = b
+        sendButton.isEnabled = !b
+        sendButton.text = if (b) "..." else "Send"
+    }
+
+    private fun appendLog(who: String, text: String) {
+        chatLog.append("$who: $text\n\n")
+        chatScroll.post { chatScroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    private fun turn(role: String, text: String): JSONObject =
+        JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", text)))
+
+    private fun clearChat() {
+        history = JSONArray()
+        chatLog.text = ""
+        Prefs.get(this).edit().remove(Prefs.KEY_HISTORY).apply()
+        toast("কথোপকথন মুছে গেছে")
+    }
+
+    private fun saveHistoryIfEnabled() {
+        if (Prefs.saveHistory(this)) {
+            Prefs.get(this).edit().putString(Prefs.KEY_HISTORY, history.toString()).apply()
+        }
+    }
+
+    private fun loadHistory() {
+        if (!Prefs.saveHistory(this)) return
+        val saved = Prefs.get(this).getString(Prefs.KEY_HISTORY, null) ?: return
+        history = try { JSONArray(saved) } catch (_: Exception) { JSONArray() }
+        for (i in 0 until history.length()) {
+            val t = history.getJSONObject(i)
+            val who = if (t.getString("role") == "user") "আপনি" else "AI"
+            val text = t.getJSONArray("parts").getJSONObject(0).getString("text")
+            chatLog.append("$who: $text\n\n")
+        }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}
+
+==================================================
+FILE: app/src/main/java/com/example/claudechat/SettingsActivity.kt
+==================================================
+package com.example.claudechat
+
+import android.app.Activity
+import android.os.Bundle
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+
+class SettingsActivity : Activity() {
+
+    private lateinit var keyInput: EditText
+    private lateinit var showKey: CheckBox
+    private lateinit var modelSpinner: Spinner
+    private lateinit var tokensInput: EditText
+    private lateinit var fontSeek: SeekBar
+    private lateinit var fontLabel: TextView
+    private lateinit var alphaSeek: SeekBar
+    private lateinit var alphaLabel: TextView
+    private lateinit var saveHistory: CheckBox
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+
+        keyInput = findViewById(R.id.keyInput)
+        showKey = findViewById(R.id.showKey)
+        modelSpinner = findViewById(R.id.modelSpinner)
+        tokensInput = findViewById(R.id.tokensInput)
+        fontSeek = findViewById(R.id.fontSeek)
+        fontLabel = findViewById(R.id.fontLabel)
+        alphaSeek = findViewById(R.id.alphaSeek)
+        alphaLabel = findViewById(R.id.alphaLabel)
+        saveHistory = findViewById(R.id.saveHistory)
+
+        modelSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.MODELS)
+        load()
+
+        showKey.setOnCheckedChangeListener { _, on ->
+            keyInput.transformationMethod = if (on) HideReturnsTransformationMethod.getInstance()
+            else PasswordTransformationMethod.getInstance()
+            keyInput.setSelection(keyInput.text.length)
+        }
+
+        // Font: 12..24 sp. Panel opacity: 0..255 (0 = fully see-through panels).
+        fontSeek.max = 12
+        fontSeek.setOnSeekBarChangeListener(simpleSeek { p ->
+            fontLabel.text = "ফন্ট: ${12 + p} sp"
+        })
+        alphaSeek.max = 255
+        alphaSeek.setOnSeekBarChangeListener(simpleSeek { p ->
+            alphaLabel.text = "প্যানেলের স্বচ্ছতা: ${p * 100 / 255}% কালো"
+        })
+
+        findViewById<Button>(R.id.saveButton).setOnClickListener { save() }
+        findViewById<Button>(R.id.clearKeyButton).setOnClickListener {
+            Prefs.get(this).edit().remove(Prefs.KEY_API).apply()
+            keyInput.setText("")
+            toast("API key মুছে গেছে")
+        }
+        findViewById<Button>(R.id.clearHistoryButton).setOnClickListener {
+            Prefs.get(this).edit().remove(Prefs.KEY_HISTORY).apply()
+            toast("সংরক্ষিত কথোপকথন মুছে গেছে")
+        }
+        findViewById<Button>(R.id.resetButton).setOnClickListener {
+            Prefs.get(this).edit().clear().apply()
+            load()
+            toast("ডিফল্ট সেটিংস ফিরে এসেছে")
+        }
+    }
+
+    private fun load() {
+        val p = Prefs.get(this)
+        keyInput.setText(p.getString(Prefs.KEY_API, ""))
+        modelSpinner.setSelection(Prefs.MODELS.indexOf(Prefs.model(this)).coerceAtLeast(0))
+        tokensInput.setText(Prefs.maxTokens(this).toString())
+        fontSeek.progress = (Prefs.fontSp(this) - 12).toInt().coerceIn(0, 12)
+        fontLabel.text = "ফন্ট: ${Prefs.fontSp(this).toInt()} sp"
+        alphaSeek.progress = Prefs.panelAlpha(this)
+        alphaLabel.text = "প্যানেলের স্বচ্ছতা: ${Prefs.panelAlpha(this) * 100 / 255}% কালো"
+        saveHistory.isChecked = Prefs.saveHistory(this)
+    }
+
+    private fun save() {
+        val tokens = tokensInput.text.toString().toIntOrNull()
+        if (tokens == null || tokens !in 64..4096) {
+            toast("সর্বোচ্চ উত্তর দৈর্ঘ্য 64 থেকে 4096 এর মধ্যে হতে হবে")
+            return
+        }
+        Prefs.get(this).edit()
+            .putString(Prefs.KEY_API, keyInput.text.toString().trim())
+            .putString(Prefs.KEY_MODEL, modelSpinner.selectedItem as String)
+            .putInt(Prefs.KEY_MAX_TOKENS, tokens)
+            .putFloat(Prefs.KEY_FONT_SP, 12f + fontSeek.progress)
+            .putInt(Prefs.KEY_PANEL_ALPHA, alphaSeek.progress)
+            .putBoolean(Prefs.KEY_SAVE_HISTORY, saveHistory.isChecked)
+            .apply()
+        toast("সেভ হয়েছে")
+        finish()
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    private fun simpleSeek(onChange: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(s: SeekBar?, progress: Int, fromUser: Boolean) = onChange(progress)
+        override fun onStartTrackingTouch(s: SeekBar?) {}
+        override fun onStopTrackingTouch(s: SeekBar?) {}
+    }
+}
+
+==================================================
+FILE: .github/workflows/build-apk.yml
+==================================================
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk ClaudeChat-v1.0.0.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeChat-apk
+          path: ClaudeChat-v1.0.0.apk
+
+      - name: Publish to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ClaudeChat-v1.0.0.apk

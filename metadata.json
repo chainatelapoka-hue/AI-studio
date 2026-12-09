@@ -1,0 +1,6 @@
+{
+  "name": "Claude Chat",
+  "description": "Multi-theme Gemini AI chat client supporting all Gemini and AI Studio models via Firebase AI Logic.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
